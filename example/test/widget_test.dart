@@ -12,7 +12,7 @@ import 'package:root_access_example/main.dart';
 void main() {
   testWidgets('Verify root access status', (WidgetTester tester) async {
     // Build our app and trigger a frame.
-    await tester.pumpWidget(new MyApp());
+    await tester.pumpWidget(const MyApp());
 
     // Verify that root access status is retrieved.
     expect(

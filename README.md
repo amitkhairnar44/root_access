@@ -8,6 +8,11 @@ A Flutter plugin for requesting root access in Android apps.
 
 #### This plugin is only for Android platform. 
 
+## Requirements
+
+* Flutter 3.10+ (Dart 3)
+* Android `minSdk` 21 or higher
+
 ## Usage
 
 ### Import  the root_access plugin

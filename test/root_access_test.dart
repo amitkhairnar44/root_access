@@ -7,17 +7,31 @@ void main() {
 
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  setUp(() {
-    channel.setMockMethodCallHandler((MethodCall methodCall) async {
-      return false;
+  void mockResult(Object? value) {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (MethodCall methodCall) async {
+      expect(methodCall.method, 'isAccessGiven');
+      return value;
     });
-  });
+  }
 
   tearDown(() {
-    channel.setMockMethodCallHandler(null);
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, null);
   });
 
-  test('isAccessGiven', () async {
+  test('requestRootAccess returns false when access is denied', () async {
+    mockResult(false);
+    expect(await RootAccess.requestRootAccess, false);
+  });
+
+  test('requestRootAccess returns true when access is granted', () async {
+    mockResult(true);
+    expect(await RootAccess.requestRootAccess, true);
+  });
+
+  test('requestRootAccess treats a null reply as false', () async {
+    mockResult(null);
     expect(await RootAccess.requestRootAccess, false);
   });
 }
