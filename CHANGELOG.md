@@ -4,6 +4,8 @@
 * **Breaking:** Android `minSdk` raised to 21.
 * Android: migrate to AGP 8 with a `namespace`, compileSdk 35 and Java 17; replace `jcenter()` with `mavenCentral()`.
 * Android: run the `su` root check on a background thread so it no longer blocks the UI thread.
+* New: `RootAccess.runAsRoot(command, {timeout})` returns the exit code, stdout and stderr of a command run through `su`, on a background thread.
+* Android: replace the bundled, unmaintained RootTools jar with a small built-in `su` runner. The plugin no longer has native dependencies.
 * Treat a `null` platform reply as `false`.
 * Remove the unused iOS stub; the plugin is Android only.
 * Regenerate the example app's Android project for current Flutter.

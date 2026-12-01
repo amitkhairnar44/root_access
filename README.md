@@ -4,7 +4,7 @@
 # Root access Plugin
 A Flutter plugin for requesting root access in Android apps.
 
-#### This plugin is based on [RootTools](https://github.com/Stericson/RootTools) by [Stericson](https://github.com/Stericson).
+Earlier versions were based on [RootTools](https://github.com/Stericson/RootTools) by [Stericson](https://github.com/Stericson). The plugin now ships its own small `su` runner and has no native dependencies.
 
 #### This plugin is only for Android platform. 
 
@@ -45,6 +45,26 @@ Future<void> initRootRequest() async {
 
 Later you can use ```_rootStatus``` in your code to let app know the status of root access.
 If it's ```false``` then root access is not granted in access prompt dialog and if it's true then root access has been granted to the app.  
+### Run commands as root
+`RootAccess.runAsRoot` runs a shell command through `su` on a background thread and returns its exit code, stdout and stderr.
+```dart
+final RootCommandResult result = await RootAccess.runAsRoot(
+  'ls /data/data',
+  timeout: const Duration(seconds: 10), // optional
+);
+if (result.success) {
+  print(result.stdout);
+} else {
+  print('Failed (${result.exitCode}): ${result.stderr}');
+}
+```
+
+The command is passed to the root shell as-is, so pipes, `&&` and redirects work. Never build it from untrusted input.
+
+* If root access is denied, `su` exits with a non-zero exit code and the command does not run.
+* If `su` is missing (the device is not rooted), a `PlatformException` with code `ROOT_UNAVAILABLE` is thrown.
+* If the command takes longer than `timeout`, the root shell is killed and a `PlatformException` with code `TIMEOUT` is thrown.
+
 ## Example
 
 See the [example application](https://github.com/amitkhairnar44/root_access/tree/master/example) source
