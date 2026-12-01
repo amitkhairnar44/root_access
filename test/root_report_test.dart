@@ -8,14 +8,16 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   void mockReport(Map<String, Object>? report) {
-    channel.setMockMethodCallHandler((MethodCall call) async {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (MethodCall call) async {
       expect(call.method, 'isRooted');
       return report;
     });
   }
 
   tearDown(() {
-    channel.setMockMethodCallHandler(null);
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, null);
   });
 
   test('clean device is not rooted', () async {
