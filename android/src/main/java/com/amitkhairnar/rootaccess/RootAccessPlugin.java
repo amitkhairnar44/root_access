@@ -1,5 +1,6 @@
 package com.amitkhairnar.rootaccess;
 
+import android.content.Context;
 import android.os.Handler;
 import android.os.Looper;
 
@@ -27,6 +28,7 @@ public class RootAccessPlugin implements FlutterPlugin, MethodCallHandler {
 
     private MethodChannel channel;
     private ExecutorService executor;
+    private Context context;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final RootShell rootShell = new RootShell();
 
@@ -38,6 +40,9 @@ public class RootAccessPlugin implements FlutterPlugin, MethodCallHandler {
                 break;
             case "runAsRoot":
                 runAsRoot(call, result);
+                break;
+            case "isRooted":
+                isRooted(result);
                 break;
             default:
                 result.notImplemented();
@@ -85,6 +90,21 @@ public class RootAccessPlugin implements FlutterPlugin, MethodCallHandler {
         });
     }
 
+    /** Runs the prompt-free root checks in {@link RootDetector}; never starts su. */
+    private void isRooted(@NonNull final Result result) {
+        final RootDetector detector = new RootDetector(context);
+        executor.execute(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    postSuccess(result, detector.detect());
+                } catch (Exception e) {
+                    postError(result, "ROOT_DETECTION_FAILED", e.getMessage());
+                }
+            }
+        });
+    }
+
     private void postSuccess(final Result result, final Object value) {
         mainHandler.post(new Runnable() {
             @Override
@@ -106,6 +126,7 @@ public class RootAccessPlugin implements FlutterPlugin, MethodCallHandler {
     @Override
     public void onAttachedToEngine(@NonNull FlutterPluginBinding flutterPluginBinding) {
         executor = Executors.newCachedThreadPool();
+        context = flutterPluginBinding.getApplicationContext();
         channel = new MethodChannel(flutterPluginBinding.getBinaryMessenger(), "root_access");
         channel.setMethodCallHandler(this);
     }
@@ -115,5 +136,6 @@ public class RootAccessPlugin implements FlutterPlugin, MethodCallHandler {
         channel.setMethodCallHandler(null);
         // Interrupts running commands; RootShell destroys their su processes.
         executor.shutdownNow();
+        context = null;
     }
 }

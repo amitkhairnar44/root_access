@@ -2,6 +2,10 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 
+import 'src/root_report.dart';
+
+export 'src/root_report.dart';
+
 /// Output of a command run with [RootAccess.runAsRoot].
 class RootCommandResult {
   /// Creates a result. Mainly useful in tests.
@@ -77,5 +81,21 @@ class RootAccess {
       stdout: result['stdout'] as String? ?? '',
       stderr: result['stderr'] as String? ?? '',
     );
+  }
+
+  /// Checks the device for signs of root without showing a superuser prompt.
+  ///
+  /// Unlike [requestRootAccess], this never runs `su`. It looks for `su`
+  /// binaries, root manager apps (Magisk, KernelSU, APatch, SuperSU and
+  /// others), a test-keys build, `ro.debuggable`, `ro.secure` and a writable
+  /// system partition, and returns what it found as a [RootReport].
+  ///
+  /// Use [RootReport.isRooted] for a yes/no answer. A determined user can hide
+  /// root from every one of these checks, so treat a clean report as "no
+  /// root found", not as proof.
+  static Future<RootReport> isRooted() async {
+    final Map<dynamic, dynamic>? result =
+        await _channel.invokeMethod<Map<dynamic, dynamic>>('isRooted');
+    return RootReport.fromMap(result ?? const <String, Object>{});
   }
 }
