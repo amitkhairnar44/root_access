@@ -45,6 +45,26 @@ Future<void> initRootRequest() async {
 
 Later you can use ```_rootStatus``` in your code to let app know the status of root access.
 If it's ```false``` then root access is not granted in access prompt dialog and if it's true then root access has been granted to the app.  
+### Check for root without a prompt
+
+`RootAccess.isRooted()` looks for signs of root without running `su`, so the user never sees a superuser prompt.
+It checks for `su` binaries, root manager apps (Magisk, KernelSU, APatch, SuperSU and others), a test-keys build,
+`ro.debuggable`, `ro.secure` and a writable system partition.
+
+```dart
+final RootReport report = await RootAccess.isRooted();
+
+if (report.isRooted) {
+  print('su binaries: ${report.suBinaries}');
+  print('root apps: ${report.rootManagerApps}');
+}
+```
+
+`report.isRooted` is `true` only for strong signals: an `su` binary, a root manager app, or a writable system partition.
+Weak signals (`testKeys`, `debuggable`, `insecure`) are also common on unrooted custom ROMs and emulators, so they are
+reported separately; `report.hasAnySignal` includes them. Root can be hidden from all of these checks (for example with
+Magisk's hide options), so a clean report means "no root found", not proof that the device is unrooted.
+
 ## Example
 
 See the [example application](https://github.com/amitkhairnar44/root_access/tree/master/example) source
