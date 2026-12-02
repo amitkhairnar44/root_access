@@ -15,6 +15,7 @@ class RootProcess {
 
   /// Starts [command]. Used by [RootAccess.startAsRoot].
   static Future<RootProcess> start(String command) async {
+    throwIfUnsupported();
     ensureNativeCallHandler();
     final RootProcess process = RootProcess._(_nextId++);
     // Register before starting, so no output can arrive before we listen.

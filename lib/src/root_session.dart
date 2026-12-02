@@ -19,6 +19,7 @@ class RootSession {
 
   /// Opens a session. Used by [RootAccess.openSession].
   static Future<RootSession> open({Duration? timeout}) async {
+    throwIfUnsupported();
     final int? id = await rootAccessChannel.invokeMethod<int>(
       'openSession',
       <String, Object>{'timeoutMs': timeout?.inMilliseconds ?? 0},

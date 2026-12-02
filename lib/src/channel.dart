@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import 'root_process.dart';
@@ -27,3 +28,19 @@ void resetNativeCallHandlerForTesting() {
   _handlerInstalled = false;
 }
 
+
+/// Whether the plugin can do anything on this platform. Root only exists on
+/// Android; everywhere else the plugin answers without calling native code.
+bool get rootAccessSupported =>
+    !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+
+/// Throws the `ROOT_UNAVAILABLE` error used when root can't be used, if this
+/// isn't Android.
+void throwIfUnsupported() {
+  if (!rootAccessSupported) {
+    throw PlatformException(
+      code: 'ROOT_UNAVAILABLE',
+      message: 'root_access only works on Android',
+    );
+  }
+}

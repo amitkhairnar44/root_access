@@ -44,6 +44,9 @@ public class RootAccessPlugin implements FlutterPlugin, MethodCallHandler {
             case "isAccessGiven":
                 isAccessGiven(result);
                 break;
+            case "requestRoot":
+                requestRoot(call, result);
+                break;
             case "runAsRoot":
                 runAsRoot(call, result);
                 break;
@@ -76,6 +79,17 @@ public class RootAccessPlugin implements FlutterPlugin, MethodCallHandler {
             public void run() {
                 final boolean granted = rootShell.isAccessGiven(ACCESS_CHECK_TIMEOUT_MS);
                 postSuccess(result, granted);
+            }
+        });
+    }
+
+    private void requestRoot(@NonNull MethodCall call, @NonNull final Result result) {
+        long timeoutArg = longArg(call, "timeoutMs");
+        final long timeoutMs = timeoutArg > 0 ? timeoutArg : ACCESS_CHECK_TIMEOUT_MS;
+        executor.execute(new Runnable() {
+            @Override
+            public void run() {
+                postSuccess(result, rootShell.requestAccess(timeoutMs));
             }
         });
     }

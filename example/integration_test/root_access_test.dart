@@ -28,6 +28,17 @@ void main() {
     }
   });
 
+  testWidgets('requestRoot answers with a status', (_) async {
+    final RootAccessStatus status =
+        await RootAccess.requestRoot(timeout: const Duration(seconds: 30));
+    // ignore: avoid_print
+    print('requestRoot: $status');
+    expect(status, isNot(RootAccessStatus.unsupported));
+    if (expectAospEmulator) {
+      expect(status, anyOf(RootAccessStatus.denied, RootAccessStatus.notRooted));
+    }
+  });
+
   testWidgets('runAsRoot completes with a result or ROOT_UNAVAILABLE',
       (_) async {
     try {

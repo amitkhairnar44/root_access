@@ -3,17 +3,26 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 
 import 'src/channel.dart';
+import 'src/root_access_status.dart';
 import 'src/root_command_result.dart';
 import 'src/root_process.dart';
 import 'src/root_report.dart';
 import 'src/root_session.dart';
 
+export 'src/root_access_status.dart';
 export 'src/root_command_result.dart';
 export 'src/root_process.dart' show RootProcess;
 export 'src/root_report.dart';
 export 'src/root_session.dart';
 
-/// Provides a way to request root access.
+/// Entry point of the plugin: request root, check for root without a prompt,
+/// and run commands as root.
+///
+/// Everything here is Android only. On other platforms [requestRoot] returns
+/// [RootAccessStatus.unsupported], [isRooted] returns a report with
+/// [RootReport.platformSupported] set to false, and the command APIs throw a
+/// [PlatformException] with code `ROOT_UNAVAILABLE`, so no call ever fails
+/// with a `MissingPluginException`.
 class RootAccess {
   /// Channel used to communicate with native code.
   static const MethodChannel _channel = rootAccessChannel;
@@ -22,14 +31,33 @@ class RootAccess {
   /// 1 MiB of stdout and 1 MiB of stderr.
   static const int defaultMaxOutputBytes = 1024 * 1024;
 
-  /// Triggers app to request root access
+  /// Asks for root access and says how it went.
   ///
-  /// If device is not rooted then this will return `false`.
-  /// Else it will open installed superuser or similar app's pop up asking for Permission.
-  static Future<bool> get requestRootAccess async {
-    final bool? access = await _channel.invokeMethod<bool>('isAccessGiven');
-    return access ?? false;
+  /// On a rooted device this shows the superuser app's prompt (Magisk,
+  /// KernelSU, APatch and so on) unless the app was already allowed or
+  /// denied. [timeout], 30 seconds by default, limits how long to wait for
+  /// the user's answer.
+  ///
+  /// Returns [RootAccessStatus.unsupported] without doing anything on
+  /// platforms other than Android. Never throws.
+  ///
+  /// To check for root without a prompt, use [isRooted].
+  static Future<RootAccessStatus> requestRoot({Duration? timeout}) async {
+    if (!rootAccessSupported) return RootAccessStatus.unsupported;
+    final String? status = await _channel.invokeMethod<String>(
+      'requestRoot',
+      <String, Object>{'timeoutMs': timeout?.inMilliseconds ?? 0},
+    );
+    return RootAccessStatus.fromName(status);
   }
+
+  /// Asks for root access and returns whether it was granted.
+  ///
+  /// Use [requestRoot] instead, which also says why access was not granted.
+  @Deprecated('Use requestRoot(), which says why access was not granted. '
+      'This getter will be removed in 3.0.0.')
+  static Future<bool> get requestRootAccess async =>
+      await requestRoot() == RootAccessStatus.granted;
 
   /// Runs [command] in a root shell (`su`) and returns its output.
   ///
@@ -50,13 +78,15 @@ class RootAccess {
   /// faster and keeps state such as the working directory between commands.
   ///
   /// Throws a [PlatformException] with code `ROOT_UNAVAILABLE` when `su`
-  /// cannot be started, which usually means the device is not rooted.
+  /// cannot be started, which usually means the device is not rooted, and on
+  /// platforms other than Android.
   /// When root access is denied, the result has a non-zero [RootCommandResult.exitCode].
   static Future<RootCommandResult> runAsRoot(
     String command, {
     Duration? timeout,
     int maxOutputBytes = defaultMaxOutputBytes,
   }) async {
+    throwIfUnsupported();
     final Map<Object?, Object?>? result =
         await _channel.invokeMapMethod<Object?, Object?>('runAsRoot', {
       'command': command,
@@ -79,7 +109,8 @@ class RootAccess {
   /// default) limits how long that check, including the prompt, may take.
   ///
   /// Throws a [PlatformException] with code:
-  /// * `ROOT_UNAVAILABLE` when `su` can't be started (the device isn't rooted),
+  /// * `ROOT_UNAVAILABLE` when `su` can't be started (the device isn't rooted)
+  ///   or this isn't Android,
   /// * `ROOT_DENIED` when the user or the root manager refused access,
   /// * `TIMEOUT` when there was no answer in time.
   static Future<RootSession> openSession({Duration? timeout}) {
@@ -95,7 +126,7 @@ class RootAccess {
   /// as it arrives.
   ///
   /// Throws a [PlatformException] with code `ROOT_UNAVAILABLE` when `su`
-  /// cannot be started. When root access is denied, the process exits with a
+  /// cannot be started or this isn't Android. When root access is denied, the process exits with a
   /// non-zero code.
   static Future<RootProcess> startAsRoot(String command) {
     return RootProcess.start(command);
@@ -114,7 +145,11 @@ class RootAccess {
   /// Use [RootReport.isRooted] for a yes/no answer. A determined user can hide
   /// root from every one of these checks, so treat a clean report as "no
   /// root found", not as proof.
+  ///
+  /// On platforms other than Android no checks run, and the report has
+  /// [RootReport.platformSupported] set to false.
   static Future<RootReport> isRooted() async {
+    if (!rootAccessSupported) return const RootReport.unsupported();
     final Map<dynamic, dynamic>? result =
         await _channel.invokeMethod<Map<dynamic, dynamic>>('isRooted');
     return RootReport.fromMap(result ?? const <String, Object>{});

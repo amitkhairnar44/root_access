@@ -75,4 +75,13 @@ public class RootShellTest {
         assertFalse(new RootShell(FakeSu.denying()).isAccessGiven(5000));
         assertFalse(new RootShell("/nonexistent/su").isAccessGiven(5000));
     }
+
+    @Test
+    public void requestAccessReportsEachOutcome() throws Exception {
+        assertEquals("granted", new RootShell(FakeSu.granting()).requestAccess(5000));
+        assertEquals("denied", new RootShell(FakeSu.denying()).requestAccess(5000));
+        assertEquals("notRooted", new RootShell("/nonexistent/su").requestAccess(5000));
+        assertEquals("timedOut",
+                new RootShell(FakeSu.script("sleep 10")).requestAccess(300));
+    }
 }

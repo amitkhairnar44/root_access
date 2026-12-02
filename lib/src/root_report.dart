@@ -26,7 +26,12 @@ class RootReport {
     this.bootloaderUnlocked = false,
     this.selinuxPermissive = false,
     this.emulator = false,
+    this.platformSupported = true,
   });
+
+  /// The report returned on platforms other than Android, where no checks
+  /// run. [platformSupported] is false.
+  const RootReport.unsupported() : this(platformSupported: false);
 
   /// Builds a report from the map sent by the Android side.
   ///
@@ -45,6 +50,7 @@ class RootReport {
       bootloaderUnlocked: map['bootloaderUnlocked'] == true,
       selinuxPermissive: map['selinuxPermissive'] == true,
       emulator: map['emulator'] == true,
+      platformSupported: map['platformSupported'] != false,
     );
   }
 
@@ -104,6 +110,11 @@ class RootReport {
   /// signals such as [debuggable] without being rooted.
   final bool emulator;
 
+  /// False when the checks did not run because this isn't Android (for
+  /// example on iOS, where jailbreak detection is not supported). Such a
+  /// report has no signals, which does not mean the device is clean.
+  final bool platformSupported;
+
   /// True when there is strong evidence of root: an `su` binary, a root
   /// manager app, a root solution's mounts, or a writable system partition.
   ///
@@ -143,6 +154,7 @@ class RootReport {
         'bootloaderUnlocked': bootloaderUnlocked,
         'selinuxPermissive': selinuxPermissive,
         'emulator': emulator,
+        'platformSupported': platformSupported,
       };
 
   @override

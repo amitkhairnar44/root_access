@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:root_access/root_access.dart';
@@ -6,14 +7,6 @@ void main() {
   const MethodChannel channel = MethodChannel('root_access');
 
   TestWidgetsFlutterBinding.ensureInitialized();
-
-  void mockResult(Object? value) {
-    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(channel, (MethodCall methodCall) async {
-      expect(methodCall.method, 'isAccessGiven');
-      return value;
-    });
-  }
 
   final List<MethodCall> calls = <MethodCall>[];
 
@@ -31,19 +24,61 @@ void main() {
         .setMockMethodCallHandler(channel, null);
   });
 
-  test('requestRootAccess returns false when access is denied', () async {
-    mockResult(false);
-    expect(await RootAccess.requestRootAccess, false);
+  for (final RootAccessStatus status in RootAccessStatus.values
+      .where((RootAccessStatus s) => s != RootAccessStatus.unsupported)) {
+    test('requestRoot maps "${status.name}"', () async {
+      mockHandler((_) async => status.name);
+      expect(await RootAccess.requestRoot(), status);
+      expect(calls.single.method, 'requestRoot');
+      expect(calls.single.arguments, <String, Object>{'timeoutMs': 0});
+    });
+  }
+
+  test('requestRoot passes the timeout and maps unknown answers to denied',
+      () async {
+    mockHandler((_) async => 'somethingNew');
+    expect(await RootAccess.requestRoot(timeout: const Duration(seconds: 5)),
+        RootAccessStatus.denied);
+    expect(calls.single.arguments, <String, Object>{'timeoutMs': 5000});
   });
 
-  test('requestRootAccess returns true when access is granted', () async {
-    mockResult(true);
-    expect(await RootAccess.requestRootAccess, true);
+  test('deprecated requestRootAccess is true only when granted', () async {
+    mockHandler((_) async => 'granted');
+    // ignore: deprecated_member_use_from_same_package
+    expect(await RootAccess.requestRootAccess, isTrue);
+    mockHandler((_) async => 'timedOut');
+    // ignore: deprecated_member_use_from_same_package
+    expect(await RootAccess.requestRootAccess, isFalse);
   });
 
-  test('requestRootAccess treats a null reply as false', () async {
-    mockResult(null);
-    expect(await RootAccess.requestRootAccess, false);
+  group('on platforms other than Android', () {
+    setUp(() {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      mockHandler((MethodCall call) async =>
+          fail('native code must not be called, got ${call.method}'));
+    });
+    tearDown(() => debugDefaultTargetPlatformOverride = null);
+
+    test('requestRoot is unsupported', () async {
+      expect(await RootAccess.requestRoot(), RootAccessStatus.unsupported);
+      // ignore: deprecated_member_use_from_same_package
+      expect(await RootAccess.requestRootAccess, isFalse);
+    });
+
+    test('isRooted returns an unsupported, empty report', () async {
+      final RootReport report = await RootAccess.isRooted();
+      expect(report.platformSupported, isFalse);
+      expect(report.hasAnySignal, isFalse);
+    });
+
+    test('command APIs throw ROOT_UNAVAILABLE', () async {
+      final Matcher unavailable = throwsA(isA<PlatformException>().having(
+          (PlatformException e) => e.code, 'code', 'ROOT_UNAVAILABLE'));
+      await expectLater(RootAccess.runAsRoot('id'), unavailable);
+      await expectLater(RootAccess.openSession(), unavailable);
+      await expectLater(RootAccess.startAsRoot('id'), unavailable);
+      expect(calls, isEmpty);
+    });
   });
 
   test('runAsRoot returns stdout, stderr and exit code', () async {

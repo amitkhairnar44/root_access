@@ -58,19 +58,29 @@ final class RootShell {
     }
 
     /**
+     * Asks for root and says how it went: "granted", "denied" (su ran but did not give uid 0),
+     * "notRooted" (su could not be started) or "timedOut" (no answer to the prompt in time).
+     */
+    String requestAccess(long timeoutMs) {
+        try {
+            CommandResult result = run("id", timeoutMs, 0);
+            return result.exitCode == 0 && result.stdout.contains("uid=0") ? "granted" : "denied";
+        } catch (IOException e) {
+            return "notRooted";
+        } catch (TimeoutException e) {
+            return "timedOut";
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return "timedOut";
+        }
+    }
+
+    /**
      * Returns true when {@code su} runs and reports uid 0. On most devices this shows the
      * superuser prompt the first time it is called.
      */
     boolean isAccessGiven(long timeoutMs) {
-        try {
-            CommandResult result = run("id", timeoutMs, 0);
-            return result.exitCode == 0 && result.stdout.contains("uid=0");
-        } catch (IOException | TimeoutException e) {
-            return false;
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            return false;
-        }
+        return "granted".equals(requestAccess(timeoutMs));
     }
 
     /**
