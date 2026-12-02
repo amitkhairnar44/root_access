@@ -115,7 +115,7 @@ void main() {
     final RootCommandResult result =
         await RootAccess.runAsRoot('seq 1 100000', maxOutputBytes: 5);
     expect(result.truncated, isTrue);
-    expect((calls.single.arguments as Map<Object?, Object?>)['maxOutputBytes'],
-        5);
+    expect(
+        (calls.single.arguments as Map<Object?, Object?>)['maxOutputBytes'], 5);
   });
 }

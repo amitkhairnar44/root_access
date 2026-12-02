@@ -35,7 +35,8 @@ void main() {
     print('requestRoot: $status');
     expect(status, isNot(RootAccessStatus.unsupported));
     if (expectAospEmulator) {
-      expect(status, anyOf(RootAccessStatus.denied, RootAccessStatus.notRooted));
+      expect(
+          status, anyOf(RootAccessStatus.denied, RootAccessStatus.notRooted));
     }
   });
 
@@ -76,8 +77,8 @@ void main() {
     try {
       final RootProcess process = await RootAccess.startAsRoot('echo hello');
       final List<String> out = await process.stdout.toList();
-      final int exitCode = await process.exitCode
-          .timeout(const Duration(seconds: 30));
+      final int exitCode =
+          await process.exitCode.timeout(const Duration(seconds: 30));
       if (exitCode == 0) {
         expect(out, <String>['hello']);
       }

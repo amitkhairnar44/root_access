@@ -90,8 +90,8 @@ void main() {
     });
     expect(
       RootAccess.startAsRoot('id'),
-      throwsA(isA<PlatformException>().having(
-          (PlatformException e) => e.code, 'code', 'ROOT_UNAVAILABLE')),
+      throwsA(isA<PlatformException>()
+          .having((PlatformException e) => e.code, 'code', 'ROOT_UNAVAILABLE')),
     );
   });
 }

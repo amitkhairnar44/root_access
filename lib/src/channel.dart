@@ -28,7 +28,6 @@ void resetNativeCallHandlerForTesting() {
   _handlerInstalled = false;
 }
 
-
 /// Whether the plugin can do anything on this platform. Root only exists on
 /// Android; everywhere else the plugin answers without calling native code.
 bool get rootAccessSupported =>

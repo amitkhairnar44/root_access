@@ -72,8 +72,8 @@ void main() {
     });
 
     test('command APIs throw ROOT_UNAVAILABLE', () async {
-      final Matcher unavailable = throwsA(isA<PlatformException>().having(
-          (PlatformException e) => e.code, 'code', 'ROOT_UNAVAILABLE'));
+      final Matcher unavailable = throwsA(isA<PlatformException>()
+          .having((PlatformException e) => e.code, 'code', 'ROOT_UNAVAILABLE'));
       await expectLater(RootAccess.runAsRoot('id'), unavailable);
       await expectLater(RootAccess.openSession(), unavailable);
       await expectLater(RootAccess.startAsRoot('id'), unavailable);

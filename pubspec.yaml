@@ -1,9 +1,15 @@
 name: root_access
-description: Flutter plugin to request root access in Android device. This plugin is Android exclusive only.
+description: Request root access on Android, detect rooted devices without a prompt (Magisk, KernelSU, APatch, Frida), and run shell commands as root.
 version: 2.0.0
 homepage: https://github.com/amitkhairnar44/root_access
 repository: https://github.com/amitkhairnar44/root_access
 issue_tracker: https://github.com/amitkhairnar44/root_access/issues
+topics:
+  - root
+  - root-detection
+  - android
+  - security
+  - shell
 
 environment:
   sdk: ">=3.0.0 <4.0.0"
