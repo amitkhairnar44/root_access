@@ -33,7 +33,7 @@ public class RootChecksTest {
         assertEquals("", p.get("empty"));
         assertEquals("a [weird] name", p.get("ro.product.name"));
         assertEquals(4, p.size());
-        assertTrue(RootChecks.isDebuggable(p));
+        assertTrue(RootChecks.isDebuggable(p, "user"));
         assertTrue(RootChecks.isInsecure(p));
         assertTrue(RootChecks.parseGetprop(null).isEmpty());
     }
@@ -42,7 +42,9 @@ public class RootChecksTest {
     public void productionPropsAreClean() {
         Map<String, String> p = props("ro.debuggable", "0", "ro.secure", "1",
                 "ro.boot.verifiedbootstate", "green", "ro.boot.flash.locked", "1");
-        assertFalse(RootChecks.isDebuggable(p));
+        assertFalse(RootChecks.isDebuggable(p, "user"));
+        assertTrue(RootChecks.isDebuggable(p, "userdebug"));
+        assertTrue(RootChecks.isDebuggable(props(), "eng"));
         assertFalse(RootChecks.isInsecure(p));
         assertFalse(RootChecks.isBootloaderUnlocked(p));
         assertFalse(RootChecks.isSelinuxPermissive("1", p));

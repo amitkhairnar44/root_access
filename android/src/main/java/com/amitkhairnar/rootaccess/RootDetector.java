@@ -73,6 +73,7 @@ final class RootDetector {
     /** Runs every check and returns a map that the Dart side turns into a {@code RootReport}. */
     Map<String, Object> detect() {
         Map<String, String> props = RootChecks.parseGetprop(runGetprop());
+        fillMissingProps(props);
         String mounts = readFile("/proc/self/mounts");
         if (mounts == null) mounts = readFile("/proc/mounts");
 
@@ -87,7 +88,7 @@ final class RootDetector {
                 readFile("/proc/self/maps"), readThreadNames()));
         // Weak signals.
         report.put("testKeys", isTestKeysBuild());
-        report.put("debuggable", RootChecks.isDebuggable(props));
+        report.put("debuggable", RootChecks.isDebuggable(props, Build.TYPE));
         report.put("insecure", RootChecks.isInsecure(props));
         report.put("bootloaderUnlocked", RootChecks.isBootloaderUnlocked(props));
         report.put("selinuxPermissive", RootChecks.isSelinuxPermissive(
@@ -138,6 +139,44 @@ final class RootDetector {
     private static boolean isTestKeysBuild() {
         String tags = Build.TAGS;
         return tags != null && tags.contains("test-keys");
+    }
+
+    /** Properties the checks read. getprop can leave some out when SELinux hides them from apps. */
+    private static final String[] CHECKED_PROPS = {
+            "ro.debuggable",
+            "ro.secure",
+            "ro.boot.verifiedbootstate",
+            "ro.boot.flash.locked",
+            "ro.boot.vbmeta.device_state",
+            "ro.boot.selinux",
+            "ro.build.selinux.enforce",
+            "ro.kernel.qemu",
+            "ro.boot.qemu",
+    };
+
+    /**
+     * Reads any checked property that getprop's listing did not include through
+     * {@code android.os.SystemProperties}, which apps can call by reflection.
+     */
+    private static void fillMissingProps(Map<String, String> props) {
+        java.lang.reflect.Method get;
+        try {
+            get = Class.forName("android.os.SystemProperties").getMethod("get", String.class);
+        } catch (Throwable e) {
+            return;
+        }
+        for (String key : CHECKED_PROPS) {
+            String current = props.get(key);
+            if (current != null && !current.isEmpty()) continue;
+            try {
+                Object value = get.invoke(null, key);
+                if (value instanceof String && !((String) value).isEmpty()) {
+                    props.put(key, (String) value);
+                }
+            } catch (Throwable ignored) {
+                // Hidden API blocked or property unreadable: no evidence either way.
+            }
+        }
     }
 
     /** Names of this process's threads, from /proc/self/task/<tid>/comm. */

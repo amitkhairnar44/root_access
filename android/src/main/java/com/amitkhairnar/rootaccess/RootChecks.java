@@ -73,9 +73,14 @@ final class RootChecks {
         return props;
     }
 
-    /** {@code ro.debuggable=1}: a userdebug or eng build, so adb can become root. */
-    static boolean isDebuggable(Map<String, String> props) {
-        return "1".equals(props.get("ro.debuggable"));
+    /**
+     * {@code ro.debuggable=1}, or a userdebug or eng build type ({@code Build.TYPE}), so adb can
+     * become root. The build type covers devices where apps can't read the property.
+     */
+    static boolean isDebuggable(Map<String, String> props, String buildType) {
+        return "1".equals(props.get("ro.debuggable"))
+                || "userdebug".equals(buildType)
+                || "eng".equals(buildType);
     }
 
     /** {@code ro.secure=0}: adbd runs as root. */
