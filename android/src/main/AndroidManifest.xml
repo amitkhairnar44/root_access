@@ -1,2 +1,24 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+  <!-- Android 11+ hides other apps unless they are declared here.
+       Keep in sync with ROOT_MANAGER_PACKAGES in RootDetector.java. -->
+  <queries>
+    <package android:name="com.topjohnwu.magisk" />
+    <package android:name="io.github.vvb2060.magisk" />
+    <package android:name="io.github.huskydg.magisk" />
+    <package android:name="me.weishu.kernelsu" />
+    <package android:name="com.rifsxd.ksunext" />
+    <package android:name="me.bmax.apatch" />
+    <package android:name="eu.chainfire.supersu" />
+    <package android:name="com.koushikdutta.superuser" />
+    <package android:name="com.noshufou.android.su" />
+    <package android:name="com.noshufou.android.su.elite" />
+    <package android:name="com.thirdparty.superuser" />
+    <package android:name="com.yellowes.su" />
+    <package android:name="com.kingroot.kinguser" />
+    <package android:name="com.kingo.root" />
+    <package android:name="com.zhiqupk.root.global" />
+    <package android:name="com.smedialink.oneclickroot" />
+    <package android:name="com.alephzain.framaroot" />
+  </queries>
 </manifest>

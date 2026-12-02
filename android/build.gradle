@@ -37,4 +37,18 @@ android {
     lint {
         disable 'InvalidPackage'
     }
+
+    testOptions {
+        unitTests.all {
+            testLogging {
+                events 'failed'
+                exceptionFormat 'full'
+            }
+        }
+    }
+}
+
+dependencies {
+    // JVM unit tests run RootShell, RootSession and RootProcess against sh and fake su scripts.
+    testImplementation 'junit:junit:4.13.2'
 }

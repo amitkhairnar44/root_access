@@ -1,25 +1,26 @@
-// This is a basic Flutter widget test.
-// To perform an interaction with a widget in your test, use the WidgetTester utility that Flutter
-// provides. For example, you can send tap and scroll gestures. You can also use WidgetTester to
-// find child widgets in the widget tree, read text, and verify that the values of widget properties
-// are correct.
-
-import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:root_access_example/main.dart';
 
 void main() {
-  testWidgets('Verify root access status', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(const MyApp());
+  testWidgets('shows the prompt-free root check result',
+      (WidgetTester tester) async {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(const MethodChannel('root_access'),
+            (MethodCall call) async {
+      if (call.method == 'isRooted') {
+        return <String, Object>{
+          'suBinaries': <String>['/system/xbin/su'],
+        };
+      }
+      return null;
+    });
 
-    // Verify that root access status is retrieved.
-    expect(
-        find.byWidgetPredicate(
-          (Widget widget) =>
-              widget is Text && widget.data!.startsWith('Root access granted:'),
-        ),
-        findsOneWidget);
+    await tester.pumpWidget(const MyApp());
+    await tester.pumpAndSettle();
+
+    expect(find.text('Rooted (no prompt): true'), findsOneWidget);
+    expect(find.textContaining('/system/xbin/su'), findsOneWidget);
   });
 }
