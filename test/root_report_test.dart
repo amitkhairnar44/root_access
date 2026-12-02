@@ -71,6 +71,44 @@ void main() {
     expect(report.insecure, isTrue);
   });
 
+  test('root mounts mark the device as rooted', () async {
+    mockReport(<String, Object>{
+      'rootMounts': <String>['magisk on /system/bin'],
+    });
+    final RootReport report = await RootAccess.isRooted();
+    expect(report.isRooted, isTrue);
+    expect(report.rootMounts, <String>['magisk on /system/bin']);
+  });
+
+  test('hooking frameworks set isHooked but not isRooted', () async {
+    mockReport(<String, Object>{
+      'hookFrameworks': <String>['Frida'],
+    });
+    final RootReport report = await RootAccess.isRooted();
+    expect(report.isRooted, isFalse);
+    expect(report.isHooked, isTrue);
+    expect(report.hasAnySignal, isTrue);
+  });
+
+  test('bootloader and SELinux are weak signals', () async {
+    mockReport(<String, Object>{
+      'bootloaderUnlocked': true,
+      'selinuxPermissive': true,
+    });
+    final RootReport report = await RootAccess.isRooted();
+    expect(report.isRooted, isFalse);
+    expect(report.hasAnySignal, isTrue);
+    expect(report.bootloaderUnlocked, isTrue);
+    expect(report.selinuxPermissive, isTrue);
+  });
+
+  test('emulator alone is not a signal', () async {
+    mockReport(<String, Object>{'emulator': true});
+    final RootReport report = await RootAccess.isRooted();
+    expect(report.emulator, isTrue);
+    expect(report.hasAnySignal, isFalse);
+  });
+
   test('null reply gives an empty report', () async {
     mockReport(null);
     final RootReport report = await RootAccess.isRooted();
@@ -81,8 +119,13 @@ void main() {
     const RootReport original = RootReport(
       suBinaries: <String>['/sbin/su'],
       rootManagerApps: <String>['com.topjohnwu.magisk'],
+      rootMounts: <String>['KSU on /system'],
+      hookFrameworks: <String>['LSPosed'],
       testKeys: true,
       systemWritable: true,
+      bootloaderUnlocked: true,
+      selinuxPermissive: true,
+      emulator: true,
     );
     final RootReport copy = RootReport.fromMap(original.toMap());
     expect(copy.toMap(), original.toMap());

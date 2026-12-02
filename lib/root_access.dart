@@ -87,8 +87,11 @@ class RootAccess {
   ///
   /// Unlike [requestRootAccess], this never runs `su`. It looks for `su`
   /// binaries, root manager apps (Magisk, KernelSU, APatch, SuperSU and
-  /// others), a test-keys build, `ro.debuggable`, `ro.secure` and a writable
-  /// system partition, and returns what it found as a [RootReport].
+  /// others), mounts made by root solutions, a writable system partition,
+  /// hooking frameworks (Frida, Xposed/LSPosed, Zygisk, Riru) loaded into the
+  /// app, an unlocked bootloader, permissive SELinux, a test-keys build,
+  /// `ro.debuggable` and `ro.secure`, and returns what it found as a
+  /// [RootReport].
   ///
   /// Use [RootReport.isRooted] for a yes/no answer. A determined user can hide
   /// root from every one of these checks, so treat a clean report as "no

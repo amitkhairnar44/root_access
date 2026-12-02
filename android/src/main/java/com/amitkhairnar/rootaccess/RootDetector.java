@@ -16,7 +16,8 @@ import java.util.Map;
 /**
  * Looks for signs of root without running {@code su}, so no superuser prompt is shown.
  *
- * <p>Every check only reads files, system properties or the package list. None of them
+ * <p>Every check only reads files, system properties, this process's own /proc entries or the
+ * package list. None of them
  * needs root, and none of them can trigger Magisk, KernelSU or APatch to ask the user.
  *
  * <p>The checks do file and process I/O, so call {@link #detect()} off the main thread.
@@ -71,20 +72,29 @@ final class RootDetector {
 
     /** Runs every check and returns a map that the Dart side turns into a {@code RootReport}. */
     Map<String, Object> detect() {
-        List<String> suBinaries = findSuBinaries();
-        List<String> rootApps = findRootManagerApps();
-        boolean testKeys = isTestKeysBuild();
-        boolean debuggable = "1".equals(getSystemProperty("ro.debuggable"));
-        boolean insecure = "0".equals(getSystemProperty("ro.secure"));
-        boolean systemWritable = isSystemWritable();
+        Map<String, String> props = RootChecks.parseGetprop(runGetprop());
+        String mounts = readFile("/proc/self/mounts");
+        if (mounts == null) mounts = readFile("/proc/mounts");
 
         Map<String, Object> report = new HashMap<>();
-        report.put("suBinaries", suBinaries);
-        report.put("rootManagerApps", rootApps);
-        report.put("testKeys", testKeys);
-        report.put("debuggable", debuggable);
-        report.put("insecure", insecure);
-        report.put("systemWritable", systemWritable);
+        // Strong signals.
+        report.put("suBinaries", findSuBinaries());
+        report.put("rootManagerApps", findRootManagerApps());
+        report.put("systemWritable", RootChecks.isSystemWritable(mounts));
+        report.put("rootMounts", RootChecks.findRootMounts(mounts));
+        // Code injected into this process.
+        report.put("hookFrameworks", RootChecks.findHookFrameworks(
+                readFile("/proc/self/maps"), readThreadNames()));
+        // Weak signals.
+        report.put("testKeys", isTestKeysBuild());
+        report.put("debuggable", RootChecks.isDebuggable(props));
+        report.put("insecure", RootChecks.isInsecure(props));
+        report.put("bootloaderUnlocked", RootChecks.isBootloaderUnlocked(props));
+        report.put("selinuxPermissive", RootChecks.isSelinuxPermissive(
+                readFile("/sys/fs/selinux/enforce"), props));
+        // Context, not a root signal.
+        report.put("emulator", RootChecks.isEmulator(Build.FINGERPRINT, Build.MODEL,
+                Build.MANUFACTURER, Build.HARDWARE, Build.PRODUCT, props));
         return report;
     }
 
@@ -130,46 +140,53 @@ final class RootDetector {
         return tags != null && tags.contains("test-keys");
     }
 
-    /** Returns true if / or /system is mounted read-write. */
-    private static boolean isSystemWritable() {
+    /** Names of this process's threads, from /proc/self/task/<tid>/comm. */
+    private static List<String> readThreadNames() {
+        List<String> names = new ArrayList<>();
+        File[] tasks = new File("/proc/self/task").listFiles();
+        if (tasks == null) return names;
+        for (File task : tasks) {
+            String comm = readFile(task.getPath() + "/comm");
+            if (comm != null) names.add(comm.trim());
+        }
+        return names;
+    }
+
+    /** Reads a whole file as text, or returns null if it can't be read (common under SELinux). */
+    private static String readFile(String path) {
         BufferedReader reader = null;
         try {
-            reader = new BufferedReader(new FileReader("/proc/mounts"));
+            reader = new BufferedReader(new FileReader(path));
+            StringBuilder sb = new StringBuilder();
             String line;
             while ((line = reader.readLine()) != null) {
-                // Format: device mountpoint fstype options dump pass
-                String[] parts = line.split(" ");
-                if (parts.length < 4) continue;
-                String mountPoint = parts[1];
-                if (!"/system".equals(mountPoint) && !"/".equals(mountPoint)) continue;
-                // A tmpfs or overlay rootfs on older devices is expected to be rw.
-                String fsType = parts[2];
-                if ("/".equals(mountPoint) && ("rootfs".equals(fsType) || "tmpfs".equals(fsType))) {
-                    continue;
-                }
-                for (String option : parts[3].split(",")) {
-                    if ("rw".equals(option)) {
-                        return true;
-                    }
-                }
+                sb.append(line).append('\n');
             }
+            return sb.toString();
         } catch (Exception ignored) {
-            // /proc/mounts unreadable: no evidence either way.
+            return null;
         } finally {
             closeQuietly(reader);
         }
-        return false;
     }
 
-    /** Reads a system property with {@code getprop}, which needs no root. Returns "" on failure. */
-    private static String getSystemProperty(String name) {
+    /**
+     * Returns the output of {@code getprop} with no arguments, which lists every system property in
+     * one call and needs no root. Returns "" on failure.
+     */
+    private static String runGetprop() {
         Process process = null;
         BufferedReader reader = null;
         try {
-            process = new ProcessBuilder("getprop", name).redirectErrorStream(true).start();
+            process = new ProcessBuilder("getprop").redirectErrorStream(true).start();
+            process.getOutputStream().close();
             reader = new BufferedReader(new InputStreamReader(process.getInputStream()));
-            String line = reader.readLine();
-            return line == null ? "" : line.trim();
+            StringBuilder sb = new StringBuilder();
+            String line;
+            while ((line = reader.readLine()) != null) {
+                sb.append(line).append('\n');
+            }
+            return sb.toString();
         } catch (Exception ignored) {
             return "";
         } finally {

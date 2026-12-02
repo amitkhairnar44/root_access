@@ -68,8 +68,7 @@ The command is passed to the root shell as-is, so pipes, `&&` and redirects work
 ### Check for root without a prompt
 
 `RootAccess.isRooted()` looks for signs of root without running `su`, so the user never sees a superuser prompt.
-It checks for `su` binaries, root manager apps (Magisk, KernelSU, APatch, SuperSU and others), a test-keys build,
-`ro.debuggable`, `ro.secure` and a writable system partition.
+It reads files, system properties and the app's own `/proc` entries, and returns a `RootReport`.
 
 ```dart
 final RootReport report = await RootAccess.isRooted();
@@ -77,13 +76,26 @@ final RootReport report = await RootAccess.isRooted();
 if (report.isRooted) {
   print('su binaries: ${report.suBinaries}');
   print('root apps: ${report.rootManagerApps}');
+  print('root mounts: ${report.rootMounts}');
+}
+if (report.isHooked) {
+  print('hooking frameworks: ${report.hookFrameworks}');
 }
 ```
 
-`report.isRooted` is `true` only for strong signals: an `su` binary, a root manager app, or a writable system partition.
-Weak signals (`testKeys`, `debuggable`, `insecure`) are also common on unrooted custom ROMs and emulators, so they are
-reported separately; `report.hasAnySignal` includes them. Root can be hidden from all of these checks (for example with
-Magisk's hide options), so a clean report means "no root found", not proof that the device is unrooted.
+| Group | Fields | Counted by |
+| --- | --- | --- |
+| Strong signals | `suBinaries`, `rootManagerApps` (Magisk, KernelSU, APatch, SuperSU and others), `rootMounts` (Magisk/KernelSU/APatch mounts), `systemWritable` | `isRooted` |
+| Injected code | `hookFrameworks` (Frida, Xposed, LSPosed, Zygisk, Riru, Substrate) | `isHooked` |
+| Weak signals | `testKeys`, `debuggable`, `insecure`, `bootloaderUnlocked`, `selinuxPermissive` | `hasAnySignal` |
+| Context | `emulator` | none |
+
+Weak signals are also common on unrooted custom ROMs, development builds and emulators, so they don't make `isRooted` true.
+Frida can be injected into a repackaged app without root, so hooking is reported separately.
+
+Root can be hidden from all of these checks (for example with Magisk's DenyList, Shamiko or a randomized Magisk package
+name), so a clean report means "no root found", not proof that the device is unrooted. If you need a strong guarantee,
+use the [Play Integrity API](https://developer.android.com/google/play/integrity) and verify its verdict on your server.
 
 ## Example
 
