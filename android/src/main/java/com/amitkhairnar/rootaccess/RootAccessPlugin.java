@@ -5,8 +5,9 @@ import android.os.Looper;
 
 import androidx.annotation.NonNull;
 
-import com.stericson.RootTools.RootTools;
-
+import java.io.IOException;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -18,38 +19,93 @@ import io.flutter.plugin.common.MethodChannel.Result;
 
 /**
  * RootAccessPlugin
- *
- * <p>Root checks spawn a {@code su} process and can block for several seconds while the
- * superuser app shows its prompt, so they run on a background thread and the result is
- * posted back to the main thread.
  */
 public class RootAccessPlugin implements FlutterPlugin, MethodCallHandler {
+
+    /** Long enough for the user to answer the superuser prompt. */
+    private static final long ACCESS_CHECK_TIMEOUT_MS = 30000;
 
     private MethodChannel channel;
     private ExecutorService executor;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private final RootShell rootShell = new RootShell();
 
     @Override
     public void onMethodCall(@NonNull MethodCall call, @NonNull Result result) {
-        if (call.method.equals("isAccessGiven")) {
-            executor.execute(() -> {
-                boolean granted;
-                try {
-                    granted = RootTools.isAccessGiven();
-                } catch (Exception e) {
-                    granted = false;
-                }
-                final boolean value = granted;
-                mainHandler.post(() -> result.success(value));
-            });
-        } else {
-            result.notImplemented();
+        switch (call.method) {
+            case "isAccessGiven":
+                isAccessGiven(result);
+                break;
+            case "runAsRoot":
+                runAsRoot(call, result);
+                break;
+            default:
+                result.notImplemented();
         }
+    }
+
+    private void isAccessGiven(@NonNull final Result result) {
+        executor.execute(new Runnable() {
+            @Override
+            public void run() {
+                final boolean granted = rootShell.isAccessGiven(ACCESS_CHECK_TIMEOUT_MS);
+                postSuccess(result, granted);
+            }
+        });
+    }
+
+    private void runAsRoot(@NonNull MethodCall call, @NonNull final Result result) {
+        final String command = call.argument("command");
+        if (command == null) {
+            result.error("INVALID_ARGUMENT", "command must not be null", null);
+            return;
+        }
+        Number timeoutArg = call.argument("timeoutMs");
+        final long timeoutMs = timeoutArg == null ? 0 : timeoutArg.longValue();
+
+        executor.execute(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    RootShell.CommandResult r = rootShell.run(command, timeoutMs);
+                    Map<String, Object> map = new HashMap<>();
+                    map.put("exitCode", r.exitCode);
+                    map.put("stdout", r.stdout);
+                    map.put("stderr", r.stderr);
+                    postSuccess(result, map);
+                } catch (IOException e) {
+                    postError(result, "ROOT_UNAVAILABLE", "Could not start su: " + e.getMessage());
+                } catch (RootShell.TimeoutException e) {
+                    postError(result, "TIMEOUT", e.getMessage());
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    postError(result, "INTERRUPTED", "Root command was interrupted");
+                }
+            }
+        });
+    }
+
+    private void postSuccess(final Result result, final Object value) {
+        mainHandler.post(new Runnable() {
+            @Override
+            public void run() {
+                result.success(value);
+            }
+        });
+    }
+
+    private void postError(final Result result, final String code, final String message) {
+        mainHandler.post(new Runnable() {
+            @Override
+            public void run() {
+                result.error(code, message, null);
+            }
+        });
     }
 
     @Override
     public void onAttachedToEngine(@NonNull FlutterPluginBinding flutterPluginBinding) {
-        executor = Executors.newSingleThreadExecutor();
+        executor = Executors.newCachedThreadPool();
         channel = new MethodChannel(flutterPluginBinding.getBinaryMessenger(), "root_access");
         channel.setMethodCallHandler(this);
     }
@@ -57,8 +113,7 @@ public class RootAccessPlugin implements FlutterPlugin, MethodCallHandler {
     @Override
     public void onDetachedFromEngine(@NonNull FlutterPluginBinding binding) {
         channel.setMethodCallHandler(null);
-        channel = null;
-        executor.shutdown();
-        executor = null;
+        // Interrupts running commands; RootShell destroys their su processes.
+        executor.shutdownNow();
     }
 }

@@ -38,7 +38,3 @@ android {
         disable 'InvalidPackage'
     }
 }
-
-dependencies {
-    implementation files('lib/RootTools.jar')
-}
