@@ -19,11 +19,14 @@ final class RootShell {
         final int exitCode;
         final String stdout;
         final String stderr;
+        /** True if stdout or stderr was longer than the output limit and was cut. */
+        final boolean truncated;
 
-        CommandResult(int exitCode, String stdout, String stderr) {
+        CommandResult(int exitCode, String stdout, String stderr, boolean truncated) {
             this.exitCode = exitCode;
             this.stdout = stdout;
             this.stderr = stderr;
+            this.truncated = truncated;
         }
     }
 
@@ -34,7 +37,7 @@ final class RootShell {
         }
     }
 
-    private static final Charset UTF8 = Charset.forName("UTF-8");
+    static final Charset UTF8 = Charset.forName("UTF-8");
 
     private static final long STREAM_DRAIN_MS = 2000;
 
@@ -49,13 +52,18 @@ final class RootShell {
         this.suBinary = suBinary;
     }
 
+    /** The {@code su} command this shell starts; sessions and streamed processes reuse it. */
+    String suBinary() {
+        return suBinary;
+    }
+
     /**
      * Returns true when {@code su} runs and reports uid 0. On most devices this shows the
      * superuser prompt the first time it is called.
      */
     boolean isAccessGiven(long timeoutMs) {
         try {
-            CommandResult result = run("id", timeoutMs);
+            CommandResult result = run("id", timeoutMs, 0);
             return result.exitCode == 0 && result.stdout.contains("uid=0");
         } catch (IOException | TimeoutException e) {
             return false;
@@ -69,15 +77,17 @@ final class RootShell {
      * Runs {@code command} in a root shell.
      *
      * @param timeoutMs maximum time to wait, or 0 to wait forever.
+     * @param maxOutputBytes keep at most this many bytes of stdout and of stderr, or 0 for no
+     *     limit. The rest is read and dropped, and the result is marked truncated.
      * @throws IOException if {@code su} cannot be started (usually: the device is not rooted).
      * @throws TimeoutException if the command did not finish in time; the process is destroyed.
      */
-    CommandResult run(String command, long timeoutMs)
+    CommandResult run(String command, long timeoutMs, int maxOutputBytes)
             throws IOException, InterruptedException, TimeoutException {
         final Process process = new ProcessBuilder(suBinary).start();
 
-        StreamCollector out = new StreamCollector(process.getInputStream());
-        StreamCollector err = new StreamCollector(process.getErrorStream());
+        StreamCollector out = new StreamCollector(process.getInputStream(), maxOutputBytes);
+        StreamCollector err = new StreamCollector(process.getErrorStream(), maxOutputBytes);
         out.start();
         err.start();
 
@@ -113,7 +123,8 @@ final class RootShell {
         long drainDeadline = System.currentTimeMillis() + STREAM_DRAIN_MS;
         out.join(STREAM_DRAIN_MS);
         err.join(Math.max(1, drainDeadline - System.currentTimeMillis()));
-        return new CommandResult(exitCode, out.text(), err.text());
+        return new CommandResult(exitCode, out.text(), err.text(),
+                out.truncated() || err.truncated());
     }
 
     /** Process.waitFor(long, TimeUnit) needs API 26, so wait on a helper thread instead. */
@@ -141,14 +152,20 @@ final class RootShell {
         return code[0];
     }
 
-    /** Drains a stream on its own thread so a full pipe buffer never blocks the process. */
+    /**
+     * Drains a stream on its own thread so a full pipe buffer never blocks the process. Keeps the
+     * first {@code limit} bytes (all of them when limit is 0) and drops the rest.
+     */
     private static final class StreamCollector extends Thread {
         private final InputStream in;
+        private final int limit;
         private final ByteArrayOutputStream buffer = new ByteArrayOutputStream();
+        private volatile boolean truncated;
 
-        StreamCollector(InputStream in) {
+        StreamCollector(InputStream in, int limit) {
             super("root_access-stream");
             this.in = in;
+            this.limit = limit;
         }
 
         @Override
@@ -157,7 +174,14 @@ final class RootShell {
             try {
                 int n;
                 while ((n = in.read(chunk)) != -1) {
-                    buffer.write(chunk, 0, n);
+                    synchronized (buffer) {
+                        int keep = n;
+                        if (limit > 0) {
+                            keep = Math.max(0, Math.min(n, limit - buffer.size()));
+                            if (keep < n) truncated = true;
+                        }
+                        buffer.write(chunk, 0, keep);
+                    }
                 }
             } catch (IOException ignored) {
                 // Stream closed when the process was destroyed.
@@ -170,7 +194,13 @@ final class RootShell {
         }
 
         String text() {
-            return new String(buffer.toByteArray(), UTF8);
+            synchronized (buffer) {
+                return new String(buffer.toByteArray(), UTF8);
+            }
+        }
+
+        boolean truncated() {
+            return truncated;
         }
     }
 }

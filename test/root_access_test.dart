@@ -63,7 +63,9 @@ void main() {
     expect(calls.single.arguments, <String, Object>{
       'command': 'id',
       'timeoutMs': 0,
+      'maxOutputBytes': RootAccess.defaultMaxOutputBytes,
     });
+    expect(result.truncated, isFalse);
   });
 
   test('runAsRoot passes the timeout in milliseconds', () async {
